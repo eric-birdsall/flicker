@@ -1,5 +1,5 @@
 // Headless checks of the fire model: node tools/simtest.js [scenario] [seconds]
-const Sim = require('../sim.js');
+const Sim = require('../scenes/fire/sim.js');
 const scen = process.argv[2] || 'burning', secs = +(process.argv[3] || 120);
 const sim = Sim.create();
 Sim.seed(sim, scen === 'laid' || scen === 'match' || scen === 'lighter' ? 'laid' : scen === 'apart0' || scen === 'together0' ? 'empty' : 'burning');
