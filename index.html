@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cabin fire</title>
+<meta name="claude:search" content="A cozy log cabin living room at night with a wood stove burning, shown full screen. The fire in the stove is live: flames rise, lick, flare and die down unpredictably, never looping, and their light flickers across the room. The crackle, pops and low roar of the fire are synthesized live to match the flames. Tap or click to stir the fire. A realistic fireplace ambience page with sound.">
+<!-- Background: "a living room filled with furniture and a fire place" by Visual Laurence, Unsplash (unsplash.com/photos/944lnTBAad8), Unsplash License. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0604; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: pointer; }
+  #msg { position: fixed; inset: auto 0 24px; text-align: center; color: #e8c9a4; font: 16px/1.4 system-ui, sans-serif;
+         text-shadow: 0 1px 6px #000; pointer-events: none; transition: opacity 1.2s; }
+  #snd { position: fixed; right: 16px; bottom: 16px; width: 48px; height: 48px; border-radius: 50%; border: 0;
+         background: rgb(20 12 8 / .55); color: #f0d6b4; display: grid; place-items: center; cursor: pointer;
+         backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: .7; transition: opacity .3s; }
+  #snd:hover, #snd:focus-visible { opacity: 1; }
+  #snd:focus-visible { outline: 2px solid #f0d6b4; outline-offset: 3px; }
+  #snd svg { width: 24px; height: 24px; }
+  #snd .on { display: none; }
+  #snd[aria-pressed="true"] .on { display: block; }
+  #snd[aria-pressed="true"] .off { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg">Tap anywhere for sound</div>
+<button id="snd" aria-pressed="false" aria-label="Fire sound">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/>
+    <g class="on"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></g>
+    <g class="off"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g>
+  </svg>
+</button>
+
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+#define N 7
+uniform vec2 uRes;
+uniform float uTime, uImgAr, uGlow, uFocusX;
+uniform sampler2D uBg;
+uniform vec4 uT[N];   // flame tongues: x (0..1 across firebox), height, lean, width
+
+const vec2 IMG = vec2(2400.0, 1350.0);
+// firebox, in image pixels (y down)
+const float BX0 = 1328.0, BX1 = 1592.0;   // back wall
+const float SX1 = 1662.0;                 // right inner side wall ends
+const float BY0 = 312.0;                  // top of glass
+const float BED = 604.0;                  // where flames start
+const float BY1 = 668.0;                  // bottom of glass
+const float FW = 262.0;                   // flame units: firebox width in px
+
+float hash(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float noise(vec3 x){
+  vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y), f.z);
+}
+float fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a*noise(p); p = p*2.03 + vec3(1.7,9.2,3.1); a *= 0.5; } return s; }
+
+vec3 ramp(float h){                        // black-body-ish, linear light
+  vec3 c = mix(vec3(0.0), vec3(0.55,0.06,0.005), smoothstep(0.0,0.25,h));
+  c = mix(c, vec3(1.0,0.30,0.03), smoothstep(0.2,0.5,h));
+  c = mix(c, vec3(1.0,0.62,0.16), smoothstep(0.45,0.75,h));
+  return mix(c, vec3(1.0,0.90,0.62), smoothstep(0.72,1.0,h));
+}
+vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
+float box(vec2 px, vec4 r, float soft){
+  return smoothstep(r.x - soft, r.x + soft, px.x) * smoothstep(r.z + soft, r.z - soft, px.x)
+       * smoothstep(r.y - soft, r.y + soft, px.y) * smoothstep(r.w + soft, r.w - soft, px.y);
+}
+
+void main(){
+  vec2 scr = gl_FragCoord.xy / uRes;
+  float ar = uRes.x / uRes.y;
+  vec2 uv;
+  if (ar > uImgAr) uv = vec2(scr.x, 0.5 + (scr.y - 0.5) * uImgAr / ar);
+  else { float k = ar / uImgAr; uv = vec2(clamp(uFocusX, 0.5*k, 1.0 - 0.5*k) + (scr.x - 0.5) * k, scr.y); }
+  vec2 px = vec2(uv.x, 1.0 - uv.y) * IMG;
+  float t = uTime;
+
+  vec3 photo = texture2D(uBg, uv).rgb;
+  vec3 col = lin(photo);
+
+  // ---- firelight spilling into the room ----
+  vec2 st = (px - vec2(1495.0, 470.0)) / 1350.0;
+  vec2 fl = (px - vec2(1450.0, 1000.0)) / vec2(1500.0, 700.0);
+  float near = exp(-dot(st, st) / 0.05) + 0.8 * exp(-dot(fl, fl) / 0.12);
+  float lamp = smoothstep(120.0, 520.0, length(px - vec2(80.0, 110.0)));
+  float room = (0.25 + 0.9 * near) * lamp;
+  col *= 1.0 + (uGlow - 1.0) * room * 1.4;
+
+  // ---- inside the stove ----
+  float inside = box(px, vec4(BX0 - 6.0, BY0, SX1, BY1), 3.0);
+  if (inside > 0.0) {
+    vec2 q = vec2((px.x - BX0) / FW, (BED - px.y) / FW);   // x 0..1 across, y up from bed
+
+    // back wall: replace the photo's frozen flames with sooty firebrick lit by the live fire
+    float back = box(px, vec4(BX0, BY0 - 4.0, BX1, BED - 6.0), 7.0);
+    vec3 brick = vec3(0.006, 0.0022, 0.0008) * (0.6 + 0.8*fbm(vec3(px*0.045, 2.0)));
+    brick *= uGlow * (0.4 + 3.0 * exp(-max(q.y, 0.0) * 3.5));
+    col = mix(col, brick, back);
+
+    // right inner wall and ember bed: keep the photo, but let them breathe with the fire
+    float side = box(px, vec4(BX1 - 4.0, BY0, SX1, BED + 10.0), 5.0);
+    col *= mix(1.0, 0.35 + 0.65 * uGlow * uGlow, side);
+    float bed = box(px, vec4(BX0 - 6.0, BED - 12.0, SX1, BY1), 4.0);
+    float ember = 0.7 + 0.6 * noise(vec3(px * 0.035, t * 1.3)) + 0.25 * noise(vec3(px * 0.12, t * 3.1));
+    col *= mix(1.0, ember * (0.6 + 0.4 * uGlow), bed * (1.0 - side * 0.5));
+
+    // flames: tongues driven from JS, eroded by rising turbulence
+    float wy = max(q.y, 0.0);
+    float wx = (noise(vec3(q.x*4.0, q.y*2.5 - t*1.6, t*0.45)) - 0.5) * 0.22 * wy
+             + (noise(vec3(q.x*9.0, q.y*6.0 - t*3.5, t*0.9)) - 0.5) * 0.06 * wy;
+    vec2 wq = vec2(q.x + wx, q.y);
+    float field = 0.0;
+    for (int i = 0; i < N; i++) {
+      vec4 T = uT[i];
+      if (T.y < 0.02) continue;
+      float y = wq.y / T.y;
+      float x = wq.x - T.x - T.z * wq.y * clamp(y, 0.0, 1.3);
+      float w = T.w * mix(1.0, 0.22, clamp(y, 0.0, 1.0));
+      field += exp(-x*x / (w*w)) * smoothstep(1.2, 0.25, y) * smoothstep(-0.10, 0.03, wq.y);
+    }
+    float n = fbm(vec3(q.x*6.5, q.y*3.6 - t*2.9, t*0.6));
+    float f = field * 1.2 - n * (0.30 + 0.75 * clamp(q.y, 0.0, 1.2));
+    float I = smoothstep(0.04, 0.8, f);
+    vec3 flame = ramp(I) * (0.2 + 1.7 * I * I);
+
+    // grate posts stand in front of the flames' roots
+    float lum = dot(photo, vec3(0.3, 0.55, 0.15));
+    float postBand = box(px, vec4(BX0 - 6.0, BED - 2.0, SX1, BY1), 3.0);
+    float occl = mix(1.0, smoothstep(0.12, 0.38, lum), postBand);
+    // clipped by the stove's frame
+    float glass = box(px, vec4(BX0 - 4.0, BY0 + 2.0, SX1 - 4.0, BY1), 3.0);
+    col += flame * occl * glass;
+    col += vec3(1.0, 0.35, 0.08) * 0.02 * min(field, 2.0) * glass;   // soft halo through the glass
+  }
+
+  col = pow(col, vec3(1.0/2.2));
+  col += (hash(vec3(gl_FragCoord.xy, fract(t)*100.0)) - 0.5) / 255.0;
+  gl_FragColor = vec4(min(col, 1.0), 1.0);
+}
+</script>
+
+<script>
+{
+  const canvas = document.getElementById('c');
+  const msg = document.getElementById('msg');
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+
+  const sh = (type, src) => {
+    const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o));
+    return o;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }'));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, document.getElementById('fs').textContent));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  for (const n of ['uRes','uTime','uImgAr','uGlow','uFocusX','uBg','uT']) U[n] = gl.getUniformLocation(prog, n);
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(innerWidth * dpr);
+    canvas.height = Math.round(innerHeight * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  // ---------- photo ----------
+  let ready = false, imgAr = 16/9;
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+      for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+                            [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+        gl.texParameteri(gl.TEXTURE_2D, p, v);
+      gl.uniform1i(U.uBg, 0);
+      imgAr = img.width / img.height;
+      ready = true;
+    } catch (e) {
+      msg.textContent = 'The photo could not be loaded here. Open this page through a web server.';
+    }
+  };
+  img.onerror = () => { msg.textContent = 'cabin.jpg is missing.'; };
+  img.src = 'cabin.jpg';
+
+  // ---------- fire dynamics: stochastic, never loops ----------
+  const randn = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2*Math.log(u)) * Math.cos(2*Math.PI*Math.random()); };
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const rnd = (a, b) => a + Math.random()*(b - a);
+  // Ornstein–Uhlenbeck step with stationary std-dev `sd`
+  const ou = (x, mean, tau, sd, dt) => x + (mean - x)*dt/tau + sd*Math.sqrt(2*dt/tau)*randn();
+
+  const N = 7;
+  const newTongue = (x0) => ({ x0, x: x0, base: rnd(0.45, 1.2), h: 0.3, lick: 0, lean: 0, leanV: 0, w: rnd(0.07, 0.13) });
+  const tongues = Array.from({ length: N }, (_, i) => newTongue(0.12 + 0.76*(i + Math.random()*0.6)/N));
+  const G = { burn: 1, draft: 0, glow: 1, surge: 0, flares: [] };
+  const uT = new Float32Array(N*4);
+
+  function stir(x = rnd(0.2, 0.8), amp = rnd(0.25, 0.6)) {
+    G.flares.push({ x, amp, t: 0, dur: rnd(1.5, 5) });
+  }
+
+  function step(dt) {
+    // how strongly the fire is burning: slow swings between low embers and roaring
+    G.burn = clamp(ou(G.burn, 1, 25, 0.18, dt), 0.45, 1.4);
+    // draft through the stove nudges every tongue the same way
+    G.draft = ou(G.draft, 0, 3, 0.12, dt);
+    // a log catches: a local surge that rises and fades over a few seconds
+    if (Math.random() < dt/9) stir();
+    G.flares = G.flares.filter(f => (f.t += dt) < f.dur);
+    G.surge = G.flares.reduce((a, f) => a + f.amp * Math.sin(Math.PI * f.t/f.dur) ** 2, 0);
+
+    let total = 0;
+    tongues.forEach((T, i) => {
+      let boost = 0;
+      for (const f of G.flares) {
+        const env = Math.sin(Math.PI * f.t/f.dur) ** 2;
+        boost += f.amp * env * Math.exp(-((T.x - f.x)**2) / 0.04);
+      }
+      T.h = ou(T.h, T.base * G.burn * (1 + boost), 0.22, 0.09 * T.base, dt);
+      if (Math.random() < dt*0.5) T.lick += rnd(0.1, 0.4);       // a quick tall lick
+      T.lick *= Math.exp(-dt*5);
+      T.leanV += (-40*(T.lean - G.draft) - 5*T.leanV)*dt + 1.4*Math.sqrt(dt)*randn();
+      T.lean = clamp(T.lean + T.leanV*dt, -0.8, 0.8);
+      T.x = ou(T.x, T.x0, 2, 0.025, dt);
+      if (Math.random() < dt/10) T.base = rnd(0.45, 1.25);         // the fuel underneath changes
+      const h = Math.max(0, T.h + T.lick);
+      if (h < 0.12 && Math.random() < dt*0.6) Object.assign(T, newTongue(rnd(0.1, 0.9)));  // dies and relights elsewhere
+      uT[i*4] = T.x; uT[i*4+1] = h; uT[i*4+2] = T.lean; uT[i*4+3] = T.w * (0.8 + 0.3*Math.min(h, 1));
+      total += h * T.w;
+    });
+    // room brightness follows the fire, a touch smoothed (light spreads, eyes adapt)
+    const target = total / (N * 0.6 * 0.1);
+    G.glow += (clamp(target, 0.4, 1.8) - G.glow) * (1 - Math.exp(-dt/0.09));
+    sound.step(dt);
+  }
+
+  // ---------- sound: synthesized live from the same fire state ----------
+  const sound = (() => {
+    let ac = null, master = null, roar = null, hiss = null, white = null, on = false;
+    const btn = document.getElementById('snd');
+
+    function build() {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      const sr = ac.sampleRate, len = sr * 6;
+      white = ac.createBuffer(1, len, sr);
+      const brown = ac.createBuffer(1, len, sr);
+      const w = white.getChannelData(0), b = brown.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        w[i] = Math.random() * 2 - 1;
+        last = (last + 0.02 * w[i]) / 1.02;
+        b[i] = last * 3.5;
+      }
+      // fade the loop seam of the brown buffer so the rumble has no click
+      for (let i = 0; i < 2000; i++) { const k = i / 2000; b[i] *= k; b[len - 1 - i] *= k; }
+
+      master = ac.createGain(); master.gain.value = 0;
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.ratio.value = 4;
+      master.connect(comp).connect(ac.destination);
+      const pan = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain();
+      if (pan.pan) pan.pan.value = 0.2;                 // the stove sits right of centre
+      pan.connect(master);
+      sound.out = pan;
+
+      const loop = (buf, rate) => { const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.start(0, Math.random() * 5); return s; };
+      // low roar of the burning wood and the flue draft
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 0.4;
+      roar = ac.createGain(); roar.gain.value = 0;
+      loop(brown, 1).connect(lp).connect(roar).connect(pan);
+      // faint gas hiss from the logs
+      const hp = ac.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 5200; hp.Q.value = 0.6;
+      hiss = ac.createGain(); hiss.gain.value = 0;
+      loop(white, 1).connect(hp).connect(hiss).connect(pan);
+    }
+
+    // one crackle: a tiny burst of filtered noise; pops are lower, longer and louder
+    function crackle(when, pop) {
+      const src = ac.createBufferSource(); src.buffer = white;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass';
+      bp.frequency.value = pop ? rnd(500, 1800) : rnd(1500, 7000);
+      bp.Q.value = pop ? rnd(1, 3) : rnd(0.7, 4);
+      const g = ac.createGain();
+      const amp = (pop ? rnd(0.5, 1.1) : Math.exp(randn() * 0.7) * 0.22) * (pop ? 1 : bp.Q.value ** 0.4);
+      const dur = pop ? rnd(0.05, 0.16) : rnd(0.004, 0.035);
+      g.gain.setValueAtTime(0, when);
+      g.gain.linearRampToValueAtTime(amp, when + 0.0012);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+      src.connect(bp).connect(g).connect(sound.out);
+      src.start(when, Math.random() * 5.5, dur + 0.02);
+      if (pop && Math.random() < 0.5) crackle(when + rnd(0.02, 0.09), false);   // embers scatter after a pop
+    }
+
+    return {
+      out: null,
+      step(dt) {
+        if (!on) return;
+        const now = ac.currentTime, b = G.burn, sg = Math.min(G.surge, 1.5);
+        // crackling comes in trains: Poisson starts, each a short burst of 1–6 clicks
+        const rate = 1.5 + 5 * b * b + 18 * sg;
+        if (Math.random() < rate * dt) {
+          let t = now + 0.03 + Math.random() * dt;
+          const n = Math.random() < 0.55 ? 1 : 1 + Math.floor(Math.random() * 5);
+          for (let i = 0; i < n; i++) { crackle(t, false); t += rnd(0.008, 0.09); }
+        }
+        if (Math.random() < (0.06 + 0.35 * sg) * dt) crackle(now + 0.03, true);
+        roar.gain.setTargetAtTime(0.09 * G.glow * G.glow * (0.8 + 0.4 * b), now, 0.12);
+        hiss.gain.setTargetAtTime(0.006 + 0.012 * sg, now, 0.3);
+      },
+      async toggle(want = !on) {
+        if (!ac) build();
+        on = want;
+        btn.setAttribute('aria-pressed', on);
+        msg.style.opacity = 0;
+        if (on) { await ac.resume(); master.gain.setTargetAtTime(1, ac.currentTime, 0.4); }
+        else master.gain.setTargetAtTime(0, ac.currentTime, 0.15);
+      },
+      get on() { return on; },
+      get started() { return !!ac; },
+    };
+  })();
+
+  document.getElementById('snd').addEventListener('click', () => sound.toggle());
+  canvas.addEventListener('pointerdown', () => {
+    if (!sound.started) sound.toggle(true);   // first tap turns the sound on
+    stir(rnd(0.25, 0.75), rnd(0.5, 0.9));
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (sound.started && sound.on) document.hidden ? sound.toggle(false).then(() => (resumeOnShow = true)) : null;
+    if (!document.hidden && resumeOnShow) { resumeOnShow = false; sound.toggle(true); }
+  });
+  let resumeOnShow = false;
+
+  let prev = performance.now(), t0 = prev;
+  function frame(now) {
+    let dt = Math.min((now - prev)/1000, 0.1);
+    prev = now;
+    while (dt > 0) { const h = Math.min(dt, 1/120); step(h); dt -= h; }
+    if (ready) {
+      gl.uniform2f(U.uRes, canvas.width, canvas.height);
+      gl.uniform1f(U.uTime, ((now - t0)/1000) % 1800);
+      gl.uniform1f(U.uImgAr, imgAr);
+      gl.uniform1f(U.uGlow, G.glow);
+      gl.uniform1f(U.uFocusX, 0.62);
+      gl.uniform4fv(U.uT, uT);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
