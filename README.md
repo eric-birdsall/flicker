@@ -1,15 +1,17 @@
 # Flicker
 
-Calm, simulated places to spend a quiet moment. Switch scenes with the pill at the top left, `[` / `]`, or the URL hash (`#fire`, `#garden`).
+Calm, simulated places to spend a quiet moment. Switch scenes with the pill at the top left, `[` / `]`, or the URL hash (`#fire`, `#garden`, `#espresso`).
 
 Open `index.html` through a web server (it loads ES modules and images), or visit the GitHub Pages site.
 
 ```
 index.html          the shell: one canvas, one audio graph, scenes that take turns and cross-fade
-core/               shared WebGL and audio helpers
+core/               shared WebGL, mesh and audio helpers
 scenes/fire/        the cabin fire (sim.js is the firebox model, fire.js draws and drives it)
 scenes/garden/      the zen garden (sand.js is the gravel model, render.js draws, garden.js drives)
-tools/              headless tests for both models
+scenes/espresso/    the espresso bar (shot.js is the extraction model, render.js draws, espresso.js drives)
+docs/               design notes (espresso-plan.md, with the research and sources)
+tools/              headless tests for the models
 ```
 
 ## Cabin fire
@@ -57,6 +59,30 @@ The garden is saved in the browser and comes back as you left it.
 The renderer shades each 2–4 mm grain and finds shadows by marching toward the sun over the height field, so every groove, ridge, stone and tool casts its own.
 
 `node tools/sandtest.mjs` checks groove shape, slopes, conservation over 1,000 random strokes, crossings, rings, stone rims and speed.
+
+## Espresso
+
+A quiet counter in the morning light. Make one shot by hand, step by step:
+
+1. **Beans:** pick a jar (a fresh light roast, a fresh medium roast, or a seven-week-old dark blend). Hold it to pour onto the scale, or tap for one bean at a time. Most recipes use 18 g.
+2. **Grind:** hold the grinder to grind; drag sideways on it (or use the buttons / arrow keys) to set the grind. Tap the bellows to puff out what stays in the chute.
+3. **Prep:** stir the grounds with the needle tool until the bed reads *even*, then press and hold in the middle to tamp until it clicks. Pressing off-centre tips the tamper. A puck screen is optional.
+4. **Pull:** flush the group, lock in, tare the scale, then drag the paddle up: gently first to pre-infuse, then to 9 bar once drops show. Lower it at about twice the dose.
+5. **Taste:** a card says how it tastes, with the numbers (ratio, time, strength, extraction) and one thing to change next time.
+
+The settings button can have a barista do the bean, grind and prep steps, and can colour the bed by how evenly it lies.
+
+### The shot is simulated
+
+`scenes/espresso/shot.js` models the puck as 24 × 24 columns of 10 layers over the 58 mm basket:
+
+- **Grind** sets the coarse particle size, the share of fines and how much the grounds clump; permeability follows Kozeny–Carman.
+- **Flow** is Darcy flow through each column in series, from a pump with a real pressure curve; the headspace must fill and the puck must wet through before pressure builds, and the puck compacts under pressure.
+- **Prep matters:** clumps and an unstirred mound leave dense and thin spots, a tilted tamp leaves one side thinner, and a sudden pressure rise on a dry puck cracks it. Fast columns erode into channels.
+- **Extraction** uses two pools (quick surface solubles and slow diffusion from inside the particles), slowed as the water nears saturation, carried down each column.
+- **Taste** comes from what reached the cup: under-extracted columns taste sour, over-extracted ones bitter, so a channelled shot can be both at once. Fresh beans give crema; stale ones don't.
+
+`node tools/shottest.mjs` checks the standard recipe (about 28 s, 19–22% extraction, balanced), grind direction, stirring, channelling from a lumpy or tilted puck, pre-infusion, conservation of water and solids, crema and speed.
 
 ## Credits
 
