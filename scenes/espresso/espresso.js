@@ -127,9 +127,10 @@ export async function createEspressoScene(shell) {
     box(B, 0.1, 0.36, -0.46, 0.54, 0.372, -0.1, W3, 13);
     box(B, 0.12, 0.0, -0.13, 0.52, 0.022, 0.07, W3, 3);                   // drip tray
     for (let k = 0; k < 13; k++) box(B, 0.14, 0.022, -0.11 + k * 0.014, 0.5, 0.024, -0.105 + k * 0.014, W3, 4);
-    lathe(B, [[0.055, 0.14], [0.055, 0.03], [0.05, 0.0], [0.046, -0.005]], [gx, gy - 0.003, gz - 0.04], W3, 4, 32);
-    box(B, gx - 0.035, gy + 0.03, -0.12, gx + 0.035, gy + 0.11, gz - 0.06, W3, 4);   // neck into the body
-    lathe(B, [[0.04, 0.0], [0.04, 0.004]], [gx, gy - 0.008, gz], [0.05, 0.05, 0.05], 13, 32);  // gasket ring
+    B.cyl([gx, gy + 0.05, -0.105], [gx, gy + 0.05, gz], 0.03, 0.03, W3, 4, 28);         // neck out of the body
+    lathe(B, [[0.0, 0.09], [0.02, 0.088], [0.036, 0.078], [0.047, 0.058], [0.052, 0.03], [0.052, 0.006],
+      [0.049, 0.0], [0.043, 0.0], [0.0, 0.0]], [gx, gy, gz], W3, 4, 40);                  // the bell, and the screen below
+    lathe(B, [[0.016, 0.09], [0.016, 0.105], [0.0, 0.105]], [gx, gy, gz], W3, 4, 20);     // cap on top
     // gauge on the front, upper left
     lathe(B, [[0.0, 0.012], [0.036, 0.012], [0.036, 0.0]], [0, 0, 0], W3, 4, 28);
     // (rotated into place below)
@@ -181,20 +182,28 @@ export async function createEspressoScene(shell) {
     // resting on the mat, or locked into the group, or travelling between
     const a = st.pfAt === 'group' ? st.pfT : 1 - st.pfT;
     const e = ease(clamp(a, 0, 1));
-    const mat = [PF_MAT[0], PF_MAT[1] + BASKET_H, PF_MAT[2]], grp = [GROUP[0], GROUP[1] - 0.006, GROUP[2]];
+    const mat = [PF_MAT[0], PF_MAT[1] + BASKET_H, PF_MAT[2]], grp = [GROUP[0], GROUP[1] - 0.0015, GROUP[2]];
     const p = [lerp(mat[0], grp[0], e), lerp(mat[1], grp[1], e) + Math.sin(e * Math.PI) * 0.12, lerp(mat[2], grp[2], e)];
-    const handleA = lerp(0, -Math.PI / 2 + 0.35, e);     // the handle points right on the mat, toward you in the group
+    const handleA = lerp(0, -2.1, e);     // the handle points right on the mat, to the front-left once locked in
     return { p, handleA, e };
   }
   function buildDynamic(time) {
     const B = Builder();
     // portafilter: basket rim (top at p.y), chrome body, walnut handle
     const pf = portafilterAt(), [px, py, pz] = pf.p;
-    lathe(B, [[BASKET_R + 0.002, -BASKET_H], [BASKET_R + 0.004, -0.002], [BASKET_R + 0.006, 0.0], [BASKET_R, 0.0], [BASKET_R - 0.001, -BASKET_H + 0.002]], [px, py, pz], [0.75, 0.75, 0.77], 4, 32);
-    lathe(B, [[BASKET_R + 0.008, -0.016], [BASKET_R + 0.009, -0.004], [BASKET_R + 0.006, -0.002]], [px, py, pz], [0.7, 0.7, 0.72], 3, 32);
+    const R0 = BASKET_R;
+    lathe(B, [[R0 + 0.003, 0.0], [R0, -0.001], [R0 - 0.001, -BASKET_H + 0.003], [R0 - 0.004, -BASKET_H]], [px, py, pz], [0.75, 0.75, 0.77], 4, 40);
+    lathe(B, [[R0 - 0.002, -BASKET_H - 0.001], [R0 + 0.004, -BASKET_H - 0.005], [R0 + 0.009, -BASKET_H + 0.002], [R0 + 0.01, -0.005],
+      [R0 + 0.008, -0.001], [R0 + 0.003, -0.001]], [px, py, pz], W3, 4, 40);
     const ha = pf.handleA, hx = Math.cos(ha), hz = -Math.sin(ha);
-    B.cyl([px + hx * 0.04, py - 0.008, pz + hz * 0.04], [px + hx * 0.075, py - 0.012, pz + hz * 0.075], 0.008, 0.009, W3, 3, 10);
-    B.cyl([px + hx * 0.075, py - 0.012, pz + hz * 0.075], [px + hx * 0.18, py - 0.03, pz + hz * 0.18], 0.012, 0.015, W3, 5, 14);
+    for (const side of [-1, 1]) {      // the lugs that lock into the group
+      const ux = -hz * side, uz = hx * side;
+      B.box([px + ux * (R0 + 0.012), py - 0.003, pz + uz * (R0 + 0.012)], [0.006, 0.0025, 0.009], [ux, 0, uz], [0, 1, 0], [-uz, 0, ux], W3, 4);
+    }
+    const at = (d, dy) => [px + hx * d, py + dy, pz + hz * d];
+    B.cyl(at(R0 + 0.006, -0.011), at(0.07, -0.015), 0.009, 0.0075, W3, 4, 16);
+    B.cyl(at(0.07, -0.015), at(0.078, -0.016), 0.0105, 0.0105, W3, 4, 16);
+    B.cyl(at(0.078, -0.016), at(0.18, -0.03), 0.0115, 0.0145, W3, 5, 18);
     // the bed (top) inside the basket and the puck's underside: discs textured from the model
     const bedTop = py - BASKET_H + bedHeight();
     disc(B, [px, bedTop, pz], BASKET_R - 0.0008, 1, (u, v) => bedRelief(u, v));
@@ -205,7 +214,7 @@ export async function createEspressoScene(shell) {
     const pv = [Math.cos(pa), Math.sin(pa)];
     B.cyl([gx, 0.385, gz - 0.06], [gx, 0.385 + pv[1] * 0.11, gz - 0.06 + pv[0] * 0.11], 0.006, 0.006, W3, 4, 10);
     B.cyl([gx, 0.385 + pv[1] * 0.11, gz - 0.06 + pv[0] * 0.11], [gx, 0.385 + pv[1] * 0.17, gz - 0.06 + pv[0] * 0.17], 0.011, 0.012, W3, 5, 12);
-    lathe(B, [[0.016, 0.0], [0.016, 0.02]], [gx, 0.372, gz - 0.06], W3, 4, 16);
+    lathe(B, [[0.016, 0.0], [0.016, 0.02], [0.0, 0.02]], [gx, 0.372, gz - 0.06], W3, 4, 16);
     // gauge needle
     const P = st.shot ? st.shot.pressure : (st.flushing > 0 ? 1.2 : 0);
     st.needle += ((P / 15) * 4.8 - 2.4 - (st.needle ?? -2.4)) * 0.2 || 0;
@@ -448,7 +457,7 @@ export async function createEspressoScene(shell) {
     grind: { eye: [-0.3, 0.5, 0.48], at: [-0.42, 0.13, -0.16] },
     prep: { eye: [PF_MAT[0] + 0.015, 0.25, PF_MAT[2] + 0.14], at: [PF_MAT[0] + 0.02, 0.0, PF_MAT[2] - 0.01] },
     pull: { eye: [0.5, 0.12, 0.36], at: [0.31, 0.14, -0.04] },
-    taste: { eye: [0.19, 0.2, 0.05], at: [0.32, 0.055, -0.01] },
+    taste: { eye: [0.45, 0.2, 0.07], at: [0.32, 0.055, -0.01] },
   };
   const cam = { eye: [...VIEWS.beans.eye], at: [...VIEWS.beans.at], vp: null };
   function stepCamera(dt) {
@@ -794,7 +803,7 @@ export async function createEspressoScene(shell) {
     buildDynamic(time);
     buildLiquid(time, cam.e);
     R.draw({
-      vp: cam.vp, eye: cam.e, sun: SUN, sunCol: [4.2, 3.6, 2.9], sky: [0.62, 0.76, 1.0], room: [0.1, 0.09, 0.08], time, exposure: 0.8,
+      vp: cam.vp, eye: cam.e, sun: SUN, sunCol: [4.2, 3.6, 2.9], sky: [0.62, 0.76, 1.0], room: [0.17, 0.155, 0.14], time, exposure: 0.8,
     }, dest, shell.w, shell.h);
     labels();
   }

@@ -149,12 +149,12 @@ void main(){
   float s = vD.z;
   vec3 c = s > 0.5 ? mix(amber, dark, (s - 0.5) * 2.0) : mix(blond, amber, s * 2.0);
   // tiger stripes: bands of crema foam running down the stream
-  float stripe = smoothstep(0.3, 0.9, sin(vD.y * 90.0 - uTime * 30.0 + x * 2.0 + vnoise(vec2(vD.y * 20.0 - uTime * 6.0, x * 3.0)) * 4.0));
-  c = mix(c, vec3(0.62, 0.38, 0.17), stripe * vD.w * 0.6);
+  float stripe = smoothstep(0.2, 0.9, vnoise(vec2(vD.y * 14.0 - uTime * 9.0, x * 1.5)));
+  c = mix(c, vec3(0.55, 0.33, 0.15), stripe * vD.w * 0.35);
   vec3 n = normalize(vec3(x, 0.0, sqrt(edge)));
   float light = 0.55 + 0.45 * max(n.x * 0.5 + 0.5, 0.0);
-  vec3 col = c * (uSunCol * 0.35 + uRoom) * light + uSky * 2.0 * pow(sqrt(edge), 8.0) * 0.15;
-  col += uSky * 1.5 * smoothstep(0.75, 1.0, 1.0 - abs(x - 0.45)) * 0.35;   // a glint down one side
+  vec3 col = c * (uSunCol * 0.35 + uRoom * 2.0) * light;
+  col += vec3(1.0, 0.95, 0.88) * smoothstep(0.82, 1.0, 1.0 - abs(x + 0.4)) * 0.25;   // a soft highlight from the window side
   oC = vec4(col, clamp(edge * 3.0, 0.0, 1.0) * 0.96);
 }`;
 

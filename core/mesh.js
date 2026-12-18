@@ -79,7 +79,7 @@ export function Builder() {
       for (const f of faces) B.quad(f[0], f[1], f[2], f[3], col, m, [len[0], len[1]]);
     },
     // a tapered cylinder from p0 (radius r0) to p1 (radius r1)
-    cyl(p0, p1, r0, r1, col, m, seg = 10) {
+    cyl(p0, p1, r0, r1, col, m, seg = 10, caps = true) {
       const d = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], L = Math.hypot(...d);
       const t = d.map(x => x / L);
       let u = Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
@@ -93,6 +93,12 @@ export function Builder() {
         const q10 = [0, 1, 2].map(k => p1[k] + n0[k] * r1), q11 = [0, 1, 2].map(k => p1[k] + n1[k] * r1);
         B.v(q00, n0, col, m, s / seg, 0); B.v(q01, n1, col, m, (s + 1) / seg, 0); B.v(q11, n1, col, m, (s + 1) / seg, L);
         B.v(q00, n0, col, m, s / seg, 0); B.v(q11, n1, col, m, (s + 1) / seg, L); B.v(q10, n0, col, m, s / seg, L);
+        // end caps, so a cylinder seen end-on is solid rather than a hollow tube
+        if (caps) {
+          const nb = t.map(v => -v);
+          if (r0 > 0) B.tri(p0, q01, q00, col, m, [0, 0], [0, 0], [0, 0], nb);
+          if (r1 > 0) B.tri(p1, q10, q11, col, m, [0, 0], [0, 0], [0, 0], t);
+        }
       }
     },
     f32() { return new Float32Array(a); },
