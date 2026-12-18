@@ -53,10 +53,12 @@ export function target(gl, w, h, { float = false, depth = false, mips = false } 
 }
 
 // a full-screen triangle; the vertex shader gets `a` in -1..1
-let fsTri = null;
+const fsTris = new WeakMap();   // per GL context
 export function fullscreen(gl) {
+  let fsTri = fsTris.get(gl);
   if (!fsTri) {
     fsTri = { vao: gl.createVertexArray(), buf: gl.createBuffer() };
+    fsTris.set(gl, fsTri);
     gl.bindVertexArray(fsTri.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, fsTri.buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);

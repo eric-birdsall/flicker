@@ -42,6 +42,7 @@
   <button data-go="fire">Fire</button>
   <button data-go="garden">Garden</button>
   <button data-go="espresso">Espresso</button>
+  <button data-go="ink">Ink</button>
 </nav>
 <div id="msg" class="ui">Tap anywhere for sound</div>
 <button id="snd" class="ui btn" aria-pressed="false" aria-label="Sound">
@@ -81,8 +82,9 @@ const SCENES = {
   fire: { make: async () => createFireScene(shell) },
   garden: { make: async () => (await import('./scenes/garden/garden.js')).createGardenScene(shell), needs2: true },
   espresso: { make: async () => (await import('./scenes/espresso/espresso.js')).createEspressoScene(shell), needs2: true },
+  ink: { make: async () => (await import('./scenes/ink/ink.js')).createInkScene(shell), needs2: true },
 };
-const ORDER = ['fire', 'garden', 'espresso'];
+const ORDER = ['fire', 'garden', 'espresso', 'ink'];
 const live = {};          // id → scene object
 let current = null;       // id of the scene in front
 let fading = null;        // { from, to, t } while cross-fading

@@ -1,6 +1,6 @@
 # Flicker
 
-Calm, simulated places to spend a quiet moment. Switch scenes with the pill at the top left, `[` / `]`, or the URL hash (`#fire`, `#garden`, `#espresso`).
+Calm, simulated places to spend a quiet moment. Switch scenes with the pill at the top left, `[` / `]`, or the URL hash (`#fire`, `#garden`, `#espresso`, `#ink`).
 
 Open `index.html` through a web server (it loads ES modules and images), or visit the GitHub Pages site.
 
@@ -10,6 +10,7 @@ core/               shared WebGL, mesh and audio helpers
 scenes/fire/        the cabin fire (sim.js is the firebox model, fire.js draws and drives it)
 scenes/garden/      the zen garden (sand.js is the gravel model, render.js draws, garden.js drives)
 scenes/espresso/    the espresso bar (shot.js is the extraction model, render.js draws, espresso.js drives)
+scenes/ink/         ink painting (paper.js is the paper model, gpu.js runs it on the GPU, brush.js, render.js, ink.js)
 docs/               design notes (espresso-plan.md, with the research and sources)
 tools/              headless tests for the models
 ```
@@ -83,6 +84,26 @@ The settings button can have a barista do the bean, grind and prep steps, and ca
 - **Taste** comes from what reached the cup: under-extracted columns taste sour, over-extracted ones bitter, so a channelled shot can be both at once. Fresh beans give crema; stale ones don't.
 
 `node tools/shottest.mjs` checks the standard recipe (about 28 s, 19–22% extraction, balanced), grind direction, stirring, channelling from a lumpy or tilted puck, pre-infusion, conservation of water and solids, crema and speed.
+
+## Ink
+
+A low desk by a paper screen while it rains. Paint with ink you grind yourself:
+
+- **Paint:** pick a brush (soft goat, mixed hair or springy wolf hair) and load it: clean water, ink from the well, just the tip in ink, or grey from the dish. Blot squeezes some out for dry-brush strokes. Tap the pot, dish or stone on the desk to do the same.
+- **Pressure:** a pen's pressure is used directly. With a mouse or finger, holding still presses the belly down and the hand lifts as the stroke travels, so press, hold and sweep paints a leaf. Scroll or ↑ / ↓ sets the base pressure; Q / E turn the hairs, and the settings panel has a side-brush mode.
+- **Grind ink:** rub the stick in circles on the stone to darken the ink in the well, and add water when it runs low or gets too thick.
+- **Seal and hang:** stamp the red seal (an abstract mark of hills and a moon), then hang the sheet. The wall shows the last three paintings; the sheet in progress is kept between visits.
+- **Paper:** raw (drinks ink at once and feathers), half-sized, or sized (ink sits on top and dries with dark rims).
+
+### The paper is simulated
+
+`scenes/ink/paper.js` models the sheet as 480 × 680 cells of 0.5 mm, each with a random fibre network:
+
+- **Water** soaks in from a surface film, wicks along fibres (faster along the grain), and stops at a wet front until the fibres ahead are wet enough. It evaporates, faster near dry paper, and drains into the felt underneath.
+- **Carbon** rides the water, more slowly in thick ink (the glue), diffuses, and gets trapped where fibres are barely wet, which gives dark edges, pale halos on raw paper, and rings where a pool dries. Dried ink is fixed: wetting it again does not move it.
+- **The brush** is 56 bristle groups, each holding its own water and carbon. Hairs trail behind the stroke, a wetter tuft reaches lower fibres, and a nearly dry one touches only the high ones (flying white).
+
+`scenes/ink/gpu.js` runs the same model in WebGL2 shaders, four steps a frame. `node tools/inktest.mjs` checks bleed by paper, halos, wet-on-wet, thin vs thick ink, edge darkening, drying time, fixing, conservation of water and carbon, dry brush and a tip-loaded gradient.
 
 ## Credits
 
