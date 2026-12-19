@@ -481,6 +481,11 @@ export const STONES = [
   { id: 'round', x: 1.72, z: 0.98, rx: 0.12, rz: 0.11, H: 0.16, embed: 0.025, p: 2.0, seed: 23, rot: 1.1 },
 ];
 
+// rings round each group [x, z, inner radius], drawn with three teeth: the gardener walks round once with a narrower rake
+export const RINGS = [[0.80, 0.70, 0.27], [1.72, 0.98, 0.215]];
+export const RING_SPEC = { ...TOOLS.rake, tines: 3 };
+export const RING_BAND = (RING_SPEC.tines - 1) * RING_SPEC.spacing + 2 * RING_SPEC.r;
+
 export function seedGarden(S) {
   const stones = STONES.map(s => S.stoneShape({ ...s }));
   for (const st of stones) S.placeStone(st, st.x, st.z, st.rot, { rim: false });
@@ -496,11 +501,8 @@ export function seedGarden(S) {
   S.settle();
   // rings: first smooth the ground around each group (the gardener does this with a board), then
   // walk the rake round with its head along the radius
-  // three teeth for rings: the gardener walks round once with a narrower rake
-  const ringSpec = { ...spec, tines: 3 };
-  const ringBand = (ringSpec.tines - 1) * ringSpec.spacing + 2 * ringSpec.r;
-  const rings = [[0.80, 0.70, 0.27], [1.72, 0.98, 0.215]].map(([x, z, r0]) => [x, z, r0, r0 + ringBand]);
-  for (const [cx, cz, r0, r1] of rings) {
+  for (const [cx, cz, r0] of RINGS) {
+    const r1 = r0 + RING_BAND;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       const k = i + j * NX;
       if (S.mat[k]) continue;
@@ -508,7 +510,7 @@ export function seedGarden(S) {
       if (d < r1 + 0.012) S.h[k] = 0;
     }
     S.touch(Math.floor((cx - r1) / DX), Math.floor((cz - r1) / DX), Math.ceil((cx + r1) / DX), Math.ceil((cz + r1) / DX));
-    const T = S.rake(ringSpec);
+    const T = S.rake(RING_SPEC);
     const rm = (r0 + r1) / 2;
     for (let a = 0; a <= Math.PI * 2 + 0.25; a += 0.004) T.move(cx + Math.cos(a) * rm, cz + Math.sin(a) * rm, a);
     T.end();

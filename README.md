@@ -44,6 +44,7 @@ A 2.4 × 1.6 m bed of crushed granite with three stones and moss, a clay wall be
 - **Rake, Fine, Point:** press and drag. The head trails behind your hand like a towed bar; Q / E turns it yourself. A pen's pressure sets how deep the teeth bite, and Shift rakes lightly.
 - **Smooth:** a board that levels the gravel and pushes what it gathers into a low berm.
 - **Hand:** lift a stone and set it somewhere else (Q / E turns it), or pick up a fallen leaf.
+- **Auto** (6): make a mess, then leave it alone for three seconds, and the rake slowly puts the garden right by itself: lines first, then a board and rings round the stones, wherever you have put them. It only redoes what you disturbed (about three minutes for the whole bed). Touch the gravel to take the rake back.
 - **Settings** (top right): morning, afternoon, overcast or moonlight; smooth the whole bed; or rake it fresh.
 - Scroll or pinch to zoom in (up to 3×); double-click or double-tap to go back.
 
@@ -57,10 +58,11 @@ The garden is saved in the browser and comes back as you left it.
 - **Slumping:** wherever gravel stands steeper than 40°, the angle of repose of angular crushed granite, it flows downhill to its neighbours until it doesn't. Only tiles that are still moving are worked on.
 - **Stones** are height functions (a rounded, faceted dome), so the same shape makes the mesh, the footprint in the gravel and the shadows. Setting one down presses it in and pushes up a rim; lifting it leaves a hollow that slumps.
 - **Gravel is conserved** through every tool.
+- **The gardener** (`gardener.js`) plans the strokes Auto makes and rakes with the same teeth.
 
 The renderer shades each 2–4 mm grain and finds shadows by marching toward the sun over the height field, so every groove, ridge, stone and tool casts its own.
 
-`node tools/sandtest.mjs` checks groove shape, slopes, conservation over 1,000 random strokes, crossings, rings, stone rims and speed.
+`node tools/sandtest.mjs` checks groove shape, slopes, conservation over 1,000 random strokes, crossings, rings, stone rims, speed, and that the gardener restores a ruined bed.
 
 ## Espresso
 

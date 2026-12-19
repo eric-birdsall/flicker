@@ -1,4 +1,5 @@
 // Headless checks of the gravel model: node tools/sandtest.mjs
+import { createGardener } from '../scenes/garden/gardener.js';
 import { createSand, seedGarden, TOOLS, REPOSE, DX, NX, NZ, W, D, STONES } from '../scenes/garden/sand.js';
 
 const TAN = Math.tan(REPOSE);
@@ -131,6 +132,37 @@ const line = (x0, z0, x1, z1, step = 0.008) => { const n = Math.ceil(Math.hypot(
   check('raking costs under 2 ms a frame', ms < 2, ms.toFixed(2) + ' ms');
   const t1 = performance.now(); const S2 = createSand(); seedGarden(S2);
   console.log(`      seeding the garden: ${(performance.now() - t1).toFixed(0)} ms`);
+}
+
+// 7. the gardener puts a ruined garden back: lines, rings and all, without making or losing gravel
+{
+  const S = createSand(), stones = seedGarden(S), G = createGardener(S);
+  const fresh = S.h.slice();
+  const off = () => { let s = 0, n = 0; for (let k = 0; k < fresh.length; k++) if (!S.mat[k]) { s += (S.h[k] - fresh[k]) ** 2; n++; } return Math.sqrt(s / n); };
+  const run = () => { G.start(); let t = 0, worst = 0; while (G.busy && t < 1200) { const a = performance.now(); G.step(1 / 60); S.relax(10); worst = Math.max(worst, performance.now() - a); t += 1 / 60; } S.settle(); return [t, worst]; };
+  let r = 99; const rnd = () => ((r = (r * 1103515245 + 12345) >>> 0) / 4294967296);
+  for (let n = 0; n < 60; n++) {
+    const x = rnd() * W, z = rnd() * D, pts = line(x, z, rnd() * W, rnd() * D);
+    stroke(S, [TOOLS.rake, TOOLS.fine, TOOLS.tine][n % 3], pts, () => n); S.relax(6);
+  }
+  S.settle(); G.damageAll();
+  const before = off(), t0 = S.total(), [t, worst] = run(), after = off();
+  check('the gardener restores a ruined garden', after < before * 0.25 && !G.bad.size, `rms off fresh ${mm(before)} → ${mm(after)} in ${t.toFixed(0)} s, slowest frame ${worst.toFixed(1)} ms`);
+  check('and conserves the gravel', Math.abs(S.total() - t0) * DX * DX < 1e-8, `drift ${((S.total() - t0) * DX * DX * 1e9).toFixed(2)} mm³`);
+
+  stroke(S, TOOLS.tine, line(0.2, 0.2, 0.6, 0.2), () => 0); G.damage(0.4, 0.2, 0.02);
+  const some = [...G.bad].join(' '), [t2] = run();
+  check('a small scratch is a small job', t2 < t * 0.5 && off() < before * 0.25, `${some}: ${t2.toFixed(0)} s, rms ${mm(off())}`);
+
+  // stones anywhere, interrupted anywhere
+  let bad = 0, longest = 0;
+  for (let n = 0; n < 4; n++) {
+    for (const st of stones) { S.liftStone(st); let x, z; do { x = rnd() * W; z = rnd() * D; } while (!S.canPlace(st, x, z, st.rot)); S.placeStone(st, x, z, st.rot); }
+    G.damageAll(); G.start(); for (let i = 0; i < 60 * 30 * rnd(); i++) { G.step(1 / 60); S.relax(10); } G.stop(n % 2 === 0);
+    const [tt] = run(); longest = Math.max(longest, tt);
+    if (G.busy || G.bad.size || S.h.some(v => !(Math.abs(v) < 0.08))) bad++;
+  }
+  check('it copes with stones anywhere', !bad && Math.abs(S.total() - t0) * DX * DX < 1e-8, `longest ${longest.toFixed(0)} s, ${bad} unfinished`);
 }
 console.log(failures ? `${failures} failed` : 'all passed');
 process.exit(failures ? 1 : 0);

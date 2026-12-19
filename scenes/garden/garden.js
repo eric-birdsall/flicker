@@ -1,6 +1,7 @@
 // The zen garden: a bed of crushed granite to rake, three stones with moss at their feet, a clay wall
 // behind, a veranda to sit on in front, and a maple that now and then lets a leaf go.
 import { createSand, seedGarden, STONES, MOSS, TOOLS, W, D, NX, NZ, DX, MAT, FLOOR } from './sand.js';
+import { createGardener } from './gardener.js';
 import { createRenderer, M4, Builder } from './render.js';
 
 const CSS = `
@@ -24,13 +25,14 @@ const CSS = `
   body.g-rake #gl { cursor: crosshair; }
   body.g-hand #gl { cursor: grab; }
   body.g-carry #gl { cursor: grabbing; }
-  @media (max-width: 480px) { .g-tray { left: 10px; transform: none; gap: 0; } .g-tray button { width: 52px; } #g-help { font-size: 14px; } }
+  @media (max-width: 480px) { .g-tray { left: 10px; transform: none; gap: 0; } .g-tray button { width: min(52px, calc((100vw - 86px) / 6)); padding-inline: 2px; } #g-help { font-size: 14px; } }
 `;
 const ICON = {
   rake: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9h18M5 9v5M9 9v5M13 9v5M17 9v5M21 9v5M12 9V2"/></svg>',
   fine: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 10h14M6 10v4M8.5 10v4M11 10v4M13.5 10v4M16 10v4M18.5 10v4M12 10V3"/></svg>',
   tine: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 21 17 3"/><path d="M5.5 20.5c1-.4 2.6-.4 3.5.6"/></svg>',
   board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="13" width="18" height="4" rx="1"/><path d="M12 13V4"/></svg>',
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4M4 13a8 8 0 0 0 14.3 4M5.5 3v4.2h4.2M18.5 21v-4.2h-4.2"/><path d="M8.5 11h7M9 11v3M12 11v3M15 11v3"/></svg>',
   hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v6m0-3.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L4.3 15.6a1.6 1.6 0 0 1 2.4-2.1L8 15"/></svg>',
 };
 const HTML = `
@@ -40,6 +42,7 @@ const HTML = `
     <button data-tool="tine" aria-pressed="false" title="Single point (3)">${ICON.tine}<span>Point</span></button>
     <button data-tool="board" aria-pressed="false" title="Smoothing board (4)">${ICON.board}<span>Smooth</span></button>
     <button data-tool="hand" aria-pressed="false" title="Hand: move stones, pick up leaves (5)">${ICON.hand}<span>Hand</span></button>
+    <button id="g-auto" aria-pressed="false" title="Auto: the rake slowly puts the garden right when you leave it alone (6)">${ICON.auto}<span>Auto</span></button>
   </div>
   <button id="g-set" class="ui btn" aria-label="Garden settings" aria-expanded="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
@@ -74,6 +77,7 @@ const LIGHTS = {
   moon:      { az: -40, el: 38, sun: [0.16, 0.21, 0.32], sky: [0.018, 0.026, 0.05], gnd: [0.008, 0.008, 0.01], exposure: 1.5, dapple: [[0.7, -0.5], [0.95, -0.25]] },
 };
 
+const AUTO_WAIT = 3;       // seconds the gravel is left alone before the rake starts by itself
 const KEY = 'flicker.garden.v2';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrapPi = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -102,11 +106,15 @@ export async function createGardenScene(shell) {
   }
   S.dirty = { i0: 0, j0: 0, i1: NX - 1, j1: NZ - 1 };
   let changedSinceSave = false;
+  const gardener = createGardener(S);
+  gardener.reset(saved ? saved.untidy : []);   // a garden saved before this was kept counts as untidy all over
 
   function reseed() {
+    gardener.stop(true);
     S.h.fill(0); S.mat.fill(0); S.top.fill(0); S.tiles.fill(0);
     S.stones.length = 0; S.moss.length = 0; S.lost = 0;
     stones = seedGarden(S);
+    gardener.reset([]);
     stoneCache.clear(); stonesDirty = true;
     leaves.length = 0;
     changedSinceSave = true;
@@ -299,17 +307,45 @@ export async function createGardenScene(shell) {
     x: W / 2, z: D / 2, tx: W / 2, tz: D / 2, seen: false, down: false, stroke: null,
     pressure: 1, dir: [1, 0], speed: 0, lastX: 0, lastZ: 0, lift: 0.04,
   };
+  const hand = tool;
   let carry = null;          // { st, ox, oz, from: [x, z, rot], lift }
   function setTool(k) {
     endStroke();
     tool.kind = k;
-    ui.querySelectorAll('.g-tray button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === k));
+    ui.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === k));
     document.body.classList.toggle('g-rake', active && k !== 'hand');
     document.body.classList.toggle('g-hand', active && k === 'hand');
   }
-  ui.querySelectorAll('.g-tray button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); setTool(b.dataset.tool); }));
+  ui.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); setTool(b.dataset.tool); }));
+
+  // ---------------- the rake that works by itself ----------------
+  // With Auto on, once the gravel has been left alone for a moment the gardener sets to work on whatever
+  // is untidy. Touching the bed takes the rake back; it picks up again when the hand has gone.
+  const auto = { on: !!saved?.auto, idle: 0 };
+  const autoBtn = $('#g-auto');
+  autoBtn.setAttribute('aria-pressed', auto.on);
+  function setAuto(on) {
+    auto.on = on; changedSinceSave = true;
+    autoBtn.setAttribute('aria-pressed', on);
+    if (!on) { gardener.stop(); help(false); return; }
+    auto.idle = AUTO_WAIT - 0.5;      // just asked for: start almost at once
+    say(gardener.bad.size ? 'The rake will slowly put the garden right' : 'Make a mess, then leave it: the rake will put it right');
+  }
+  autoBtn.addEventListener('click', e => { e.stopPropagation(); setAuto(!auto.on); });
+  function stepAuto(dt) {
+    if (tool.down || smoothing) { auto.idle = 0; gardener.stop(true); return; }
+    auto.idle += dt;
+    if (auto.on && auto.idle > AUTO_WAIT) gardener.start();
+    if (!gardener.busy) return;
+    const g = gardener.tool, ox = g.x, oz = g.z;
+    gardener.step(dt);
+    changedSinceSave = true;
+    if (g.down) pushLeaves(g, g.half, g.x - ox, g.z - oz);
+    for (const L of leaves) if (L.landed && L.x > 0 && L.z > 0 && L.x < W && L.z < D) L.y = S.sample(L.x, L.z) + 0.003;
+  }
 
   function beginStroke(p) {
+    gardener.stop(true);
     tool.x = tool.tx = p[0]; tool.z = tool.tz = p[1];
     tool.down = true;
     if (tool.kind === 'hand') {
@@ -334,7 +370,7 @@ export async function createGardenScene(shell) {
     help(false);
   }
   function endStroke() {
-    tool.down = false;
+    tool.down = false; auto.idle = 0;
     if (tool.stroke) { tool.stroke.end(); tool.stroke = null; changedSinceSave = true; }
     tool.lock = false;
     if (carry) {
@@ -343,6 +379,7 @@ export async function createGardenScene(shell) {
       if (S.canPlace(st, x, z, st.rot)) S.placeStone(st, x, z, st.rot);
       else { const [fx, fz, fr] = carry.from; S.placeStone(st, fx, fz, fr); }
       sound.thunk(st);
+      gardener.damageAll();
       carry = null; stonesDirty = true; changedSinceSave = true;
       document.body.classList.remove('g-carry');
     }
@@ -378,14 +415,18 @@ export async function createGardenScene(shell) {
       // long moves are split so the head turns smoothly through them
       const n = Math.max(1, Math.ceil(dist / 0.006));
       for (let s = 1; s <= n; s++) tool.stroke.move(ox + mx * s / n, oz + mz * s / n, tool.angle, tool.pressure);
-      // leaves in the way ride along in front of the head
-      for (const L of leaves) {
-        if (!L.landed) continue;
-        const rx = L.x - tool.x, rz = L.z - tool.z;
-        const along = rx * Math.cos(tool.angle) + rz * Math.sin(tool.angle), across = rx * tool.dir[0] + rz * tool.dir[1];
-        const half = tool.kind === 'board' ? TOOLS.board.length / 2 : (TOOLS[tool.kind].tines - 1) * TOOLS[tool.kind].spacing / 2 + 0.02;
-        if (Math.abs(along) < half && across > -0.01 && across < 0.035) { L.x += mx; L.z += mz; L.y = S.sample(L.x, L.z) + 0.002; }
-      }
+      const half = tool.kind === 'board' ? TOOLS.board.length / 2 : (TOOLS[tool.kind].tines - 1) * TOOLS[tool.kind].spacing / 2 + 0.02;
+      gardener.damage(tool.x, tool.z, half);
+      pushLeaves(tool, half, mx, mz);
+    }
+  }
+  // leaves in the way ride along in front of the head
+  function pushLeaves(t, half, mx, mz) {
+    for (const L of leaves) {
+      if (!L.landed) continue;
+      const rx = L.x - t.x, rz = L.z - t.z;
+      const along = rx * Math.cos(t.angle) + rz * Math.sin(t.angle), across = rx * t.dir[0] + rz * t.dir[1];
+      if (Math.abs(along) < half && across > -0.01 && across < 0.035) { L.x += mx; L.z += mz; L.y = S.sample(L.x, L.z) + 0.002; }
     }
   }
 
@@ -444,7 +485,8 @@ export async function createGardenScene(shell) {
   const WOOD = [0.72, 0.6, 0.42], BAMBOO = [0.62, 0.56, 0.33];
   function buildTool(caps) {
     const B = Builder();
-    const show = tool.down || (tool.seen && tool.hover);
+    const self = gardener.tool.seen, tool = self ? gardener.tool : hand;   // one rake: the gardener has it, or you do
+    const show = self || tool.down || (tool.seen && tool.hover);
     if (!show || tool.kind === 'hand') { R.setDynamic(B.f32()); return; }
     const x = tool.x - HW, z = tool.z - HD;
     const bx = Math.cos(tool.angle), bz = Math.sin(tool.angle);
@@ -452,11 +494,11 @@ export async function createGardenScene(shell) {
     // the handle leans toward whoever is pulling: the way the head is travelling
     const across = [-bz, 0, bx];
     const s = Math.sign(across[0] * fx + across[2] * fz) || 1;
-    const pull = [across[0] * s, 0, across[2] * s];
-    const ref = tool.stroke && tool.stroke.ref !== null && tool.stroke.ref !== undefined ? tool.stroke.ref : S.sample(tool.x, tool.z);
-    tool.lift += ((tool.down ? 0 : 0.035) - tool.lift) * 0.25;
+    const pull = self ? [tool.pull[0], 0, tool.pull[1]] : [across[0] * s, 0, across[2] * s];
+    const ref = tool.stroke && tool.stroke.ref !== null && tool.stroke.ref !== undefined ? tool.stroke.ref : self ? tool.ref : S.sample(tool.x, tool.z);
+    if (!self) tool.lift += ((tool.down ? 0 : 0.035) - tool.lift) * 0.25;
     if (tool.kind === 'board') {
-      const L = TOOLS.board.length / 2, y = ref + tool.lift;
+      const L = (tool.length || TOOLS.board.length) / 2, y = ref + tool.lift;
       const c = [x, y + 0.04, z];
       B.box(c, [L, 0.04, 0.009], [bx, 0, bz], [0, 1, 0], across, WOOD, 7);
       const top = [x + pull[0] * 0.5, y + 0.85, z + pull[2] * 0.5];
@@ -466,7 +508,7 @@ export async function createGardenScene(shell) {
       R.setDynamic(B.f32());
       return;
     }
-    const spec = TOOLS[tool.kind];
+    const spec = tool.spec || TOOLS[tool.kind];
     const bite = tool.down ? spec.depth * clamp(tool.pressure, 0.2, 1.6) * Math.min(1, (tool.stroke?.travel || 0) / 0.02) : 0;
     const yb = Math.max(FLOOR + 0.004, ref - bite) + tool.lift;
     if (tool.kind === 'tine') {
@@ -552,8 +594,9 @@ export async function createGardenScene(shell) {
       if (!built) return;
       const ac = A.ctx, now = ac.currentTime;
       // tools
-      const working = tool.stroke && tool.down ? Math.min(1, tool.speed / 0.5) : 0;
-      const spec = TOOLS[tool.kind] || TOOLS.rake;
+      const tool = gardener.tool.seen ? gardener.tool : hand;
+      const working = tool.down && (tool.stroke || tool === gardener.tool) ? Math.min(1, tool.speed / 0.5) : 0;
+      const spec = tool.spec || TOOLS[tool.kind] || TOOLS.rake;
       const teeth = tool.kind === 'board' || tool.kind === 'hand' ? 0 : Math.sqrt(spec.tines) * spec.depth / 0.012;
       scrapeG.gain.setTargetAtTime(tool.kind === 'board' ? 0 : working * 0.09 * teeth * clamp(tool.pressure, 0.3, 1.4), now, 0.05);
       scrapeBP.frequency.setTargetAtTime(2400 + 2600 * working, now, 0.1);
@@ -696,6 +739,7 @@ export async function createGardenScene(shell) {
     if (k === 'q') tool.turning = -1;
     else if (k === 'e') tool.turning = 1;
     else if ('12345'.includes(k) && k.length === 1) setTool(['rake', 'fine', 'tine', 'board', 'hand'][+k - 1]);
+    else if (k === '6') setAuto(!auto.on);
   });
   addEventListener('keyup', e => { const k = e.key.toLowerCase(); if ((k === 'q' && tool.turning < 0) || (k === 'e' && tool.turning > 0)) tool.turning = 0; });
 
@@ -711,12 +755,14 @@ export async function createGardenScene(shell) {
     // a long board drawn across the whole bed, left to right, levelling as it goes
     let sum = 0, n = 0;
     for (let k = 0; k < NX * NZ; k++) if (!S.mat[k]) { sum += S.h[k]; n++; }
+    gardener.stop(true); gardener.damageAll();
     smoothing = { i: 0, level: sum / n };
     closePanel();
   });
   $('#g-fresh').addEventListener('click', () => { closePanel(); reseed(); });
 
   let helpShown = true, helpTimer = 0;
+  function say(text) { $('#g-help').textContent = text; helpTimer = 6; help(true); }
   if (matchMedia('(pointer: coarse)').matches) $('#g-help').textContent = 'Press and drag to rake';
   function help(on) { if (helpShown !== on) { helpShown = on; $('#g-help').style.opacity = on ? 0.9 : 0; } }
 
@@ -730,7 +776,7 @@ export async function createGardenScene(shell) {
       const ab = await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
       const h = new Int16Array(ab);
       if (h.length !== NX * NZ) return null;
-      return { h, stones: j.stones || [], tod: j.tod, leaves: j.leaves || [] };
+      return { h, stones: j.stones || [], tod: j.tod, leaves: j.leaves || [], auto: j.auto, untidy: j.untidy };
     } catch { return null; }
   }
   let saving = false;
@@ -738,13 +784,13 @@ export async function createGardenScene(shell) {
     if (saving || typeof CompressionStream === 'undefined') return;
     saving = true; changedSinceSave = false;
     try {
-      const d = S.serialize();
+      const d = S.serialize(), untidy = [...gardener.bad];   // taken together: the gardener works on while this compresses
       const ab = await new Response(new Blob([d.h.buffer]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
       const u = new Uint8Array(ab);
       let s = '';
       for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
       const lv = leaves.filter(l => l.landed).map(l => [+l.x.toFixed(3), +l.z.toFixed(3), +l.yaw.toFixed(2), +l.s.toFixed(3), l.col]);
-      localStorage.setItem(KEY, JSON.stringify({ v: 1, h: btoa(s), stones: d.stones, tod, leaves: lv }));
+      localStorage.setItem(KEY, JSON.stringify({ v: 1, h: btoa(s), stones: d.stones, tod, leaves: lv, auto: auto.on, untidy }));
     } catch (err) { console.warn('garden not saved', err); }
     saving = false;
   }
@@ -764,6 +810,7 @@ export async function createGardenScene(shell) {
     time += dt;
     if (!outgoing) {
       stepTool(dt);
+      stepAuto(dt);
       stepLeaves(dt, time);
       stepLight(dt);
       if (smoothing) {
@@ -830,6 +877,7 @@ export async function createGardenScene(shell) {
     },
     leave() {
       endStroke();
+      gardener.stop(true);
       active = false;
       tool.turning = 0;
       document.body.classList.remove('g-rake', 'g-hand', 'g-carry');
@@ -838,6 +886,6 @@ export async function createGardenScene(shell) {
     },
     allowSwipe: () => false,
   };
-  window.__garden = { S, R, tool, cam, leaves, stones: () => stones, setTool, setLight, save, sound, pick, get simCost() { return simCost; }, dropLeaf };
+  window.__garden = { S, gardener, setAuto, R, tool, cam, leaves, stones: () => stones, setTool, setLight, save, sound, pick, get simCost() { return simCost; }, dropLeaf };
   return scene;
 }
