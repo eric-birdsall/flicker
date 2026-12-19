@@ -1,6 +1,6 @@
 # Flicker
 
-Calm, simulated places to spend a quiet moment. Switch scenes with the pill at the top left, `[` / `]`, or the URL hash (`#fire`, `#garden`, `#espresso`, `#ink`).
+Calm, simulated places to spend a quiet moment. Switch scenes with the pill at the top left, `[` / `]`, or the URL hash (`#fire`, `#garden`, `#espresso`, `#ink`, `#falls`).
 
 Open `index.html` through a web server (it loads ES modules and images), or visit the GitHub Pages site.
 
@@ -11,6 +11,7 @@ scenes/fire/        the cabin fire (sim.js is the firebox model, fire.js draws a
 scenes/garden/      the zen garden (sand.js is the gravel model, render.js draws, garden.js drives)
 scenes/espresso/    the espresso bar (shot.js is the extraction model, render.js draws, espresso.js drives)
 scenes/ink/         ink painting (paper.js is the paper model, gpu.js runs it on the GPU, brush.js, render.js, ink.js)
+scenes/falls/       the waterfall (terrain.js is the gorge, render.js draws and runs the water, pool.js is the current, falls.js drives)
 docs/               design notes (espresso-plan.md, with the research and sources)
 tools/              headless tests for the models
 ```
@@ -104,6 +105,23 @@ A low desk by a paper screen while it rains. Paint with ink you grind yourself:
 - **The brush** is 56 bristle groups, each holding its own water and carbon. Hairs trail behind the stroke, a wetter tuft reaches lower fibres, and a nearly dry one touches only the high ones (flying white).
 
 `scenes/ink/gpu.js` runs the same model in WebGL2 shaders, four steps a frame. `node tools/inktest.mjs` checks bleed by paper, halos, wet-on-wet, thin vs thick ink, edge darkening, drying time, fixing, conservation of water and carbon, dry brush and a tip-loaded gradient.
+
+## Waterfall
+
+A five-metre fall into a clear green pool, in a mossy gorge with ferns, mist and shafts of light.
+
+- **Tap the water** to let a leaf fall; it lands, turns and drifts off downstream.
+- **Press and drag** to trail a hand through the pool, or hold it in the waterfall to part the water.
+- **Settings** (top right): morning, afternoon, overcast or moonlight, and how much water comes down, from late summer to snowmelt.
+
+### The water is simulated
+
+- **The gorge** (`terrain.js`) is one distance field: jointed, gently dipping rock, boulders, cobbles and trees. The picture, its shadows, the mirror image in the pool, the stream bed and the ledges the water hits all come from it. The viewer stands still, so it is ray-marched once, a few tiles a frame, and sharpens over the first seconds.
+- **The fall** is about 49,000 parcels with gravity, air drag and break-up that strike the actual rock. More water leaves the lip faster and leaps clear; a trickle clings to the ledges. It arrives in surges.
+- **The pool** is a 384 × 384 wave simulation that every parcel strikes. Waves slow in the shallows and reflect off stones. Foam wells up at the plunge, rides the current and dissolves.
+- **The current** (`pool.js`) is solved over the stream bed, so it speeds up between stones. The foam and the leaves follow it.
+
+`node tools/fallstest.mjs` checks that the current conserves water, goes round stones and carries leaves downstream without stranding them.
 
 ## Credits
 

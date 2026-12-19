@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cabin fire</title>
-<meta name="claude:search" content="Calm, simulated places to spend a quiet moment. A log cabin at night with a wood stove you can tend with fireplace tongs: the fire is a physical simulation of wood drying, charring and burning, with synthesized crackle and roar. A dry-landscape zen garden of raked granite gravel, stones and moss: rake grooves and rings with wooden rakes, smooth the gravel with a board, move stones; the gravel is simulated with its real angle of repose, lit by a slow-moving low sun, with wind, water and a bamboo water knocker.">
+<meta name="claude:search" content="Calm, simulated places to spend a quiet moment. A log cabin at night with a wood stove you can tend with fireplace tongs: the fire is a physical simulation of wood drying, charring and burning, with synthesized crackle and roar. A dry-landscape zen garden of raked granite gravel, stones and moss: rake grooves and rings with wooden rakes, smooth the gravel with a board, move stones; the gravel is simulated with its real angle of repose, lit by a slow-moving low sun, with wind, water and a bamboo water knocker. A mossy waterfall whose water falls and breaks on the rock, with leaves that drift on the pool.">
 <!-- Background of the fire scene: "a living room filled with furniture and a fire place" by Visual Laurence, Unsplash (unsplash.com/photos/944lnTBAad8), Unsplash License. -->
 <style>
   html, body { margin: 0; height: 100%; background: #0b0604; overflow: hidden; -webkit-user-select: none; user-select: none; }
@@ -43,6 +43,7 @@
   <button data-go="garden">Garden</button>
   <button data-go="espresso">Espresso</button>
   <button data-go="ink">Ink</button>
+  <button data-go="falls">Waterfall</button>
 </nav>
 <div id="msg" class="ui">Tap anywhere for sound</div>
 <button id="snd" class="ui btn" aria-pressed="false" aria-label="Sound">
@@ -83,8 +84,9 @@ const SCENES = {
   garden: { make: async () => (await import('./scenes/garden/garden.js')).createGardenScene(shell), needs2: true },
   espresso: { make: async () => (await import('./scenes/espresso/espresso.js')).createEspressoScene(shell), needs2: true },
   ink: { make: async () => (await import('./scenes/ink/ink.js')).createInkScene(shell), needs2: true },
+  falls: { make: async () => (await import('./scenes/falls/falls.js')).createFallsScene(shell), needs2: true },
 };
-const ORDER = ['fire', 'garden', 'espresso', 'ink'];
+const ORDER = ['fire', 'garden', 'espresso', 'ink', 'falls'];
 const live = {};          // id → scene object
 let current = null;       // id of the scene in front
 let fading = null;        // { from, to, t } while cross-fading
